@@ -1,1 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>To-Do List</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:20px;background:#f6f8fb;color:#111}
+    .container{max-width:700px;margin:0 auto;background:#fff;padding:18px;border-radius:10px;box-shadow:0 6px 18px rgba(10,20,40,.06)}
+    h1{margin-top:0}
+    form{display:grid;grid-template-columns:1fr 140px;gap:10px;align-items:end}
+    label{font-size:13px;color:#333;margin-bottom:6px;display:block}
+    input[type="text"], textarea{
+      width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:14px;
+      background:#fff;box-sizing:border-box;
+    }
+    textarea{resize:vertical;min-height:56px}
+    button{padding:8px 12px;border-radius:8px;border:0;background:#2b7cff;color:white;cursor:pointer}
+    button.secondary{background:#6c757d}
+    .task-list{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+    .task{
+      padding:12px;border-radius:8px;border:1px solid #eee;background:#fafcff;display:flex;gap:12px;align-items:flex-start;
+    }
+    .task .meta{flex:1}
+    .task h3{margin:0 0 6px;font-size:16px}
+    .task p{margin:0;color:#333}
+    .controls{display:flex;gap:8px}
+    .completed h3,.completed p{text-decoration:line-through;color:#6b6b6b}
+    .small{font-size:13px;color:#666;margin-top:8px}
+    .btn-danger{background:#d9534f}
+    .hidden{display:none}
+    @media(max-width:640px){ form{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="container" aria-live="polite">
+    <h1>To-Do List</h1>
+
+    <!-- Input form for new task -->
+    <form id="addForm" aria-label="Add task">
+      <div>
+        <label for="title">Task title</label>
+        <input id="title" type="text" placeholder="Enter task title" required />
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label for="addBtn" class="hidden">Add</label>
+        <button id="addBtn" type="submit">Add Task</button>
+      </div>
+
+      <div style="grid-column:1 / -1;margin-top:6px">
+        <label for="desc">Description</label>
+        <textarea id="desc" placeholder="Enter task description (optional)"></textarea>
+      </div>
+    </form>
+
+    <div class="small">Each task has Mark as Completed, Edit, and Delete buttons. While editing, click Save to apply changes.</div>
+
+    <!-- Container for tasks -->
+    <div id="taskList" class="task-list" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+<script>
+/*
+  Simple To-Do List
+  - Add tasks with title & description
+  - Mark as completed / toggle
+  - Edit (replace text with inputs; Save updates)
+  - Delete task
+*/
+
+const addForm = document.getElementById('addForm');
+const titleInput = document.getElementById('title');
+const descInput = document.getElementById('desc');
+const taskList = document.getElementById('taskList');
+
+/* Utility: create an element with optional classes/attrs */
+function el(tag, options = {}) {
+  const e = document.createElement(tag);
+  if (options.class) e.className = options.class;
+  if (options.text) e.textContent = options.text;
+  if (options.html) e.innerHTML = options.html;
+  if (options.attrs) for (const k in options.attrs) e.setAttribute(k, options.attrs[k]);
+  return e;
+}
+
+/* Create task DOM from object and attach event handlers */
+function createTaskNode(task) {
+  const wrapper = el('div', { class: 'task', attrs: { 'data-id': task.id } });
+
+  const meta = el('div', { class: 'meta' });
+  const titleEl = el('h3', { text: task.title });
+  const descEl = el('p', { text: task.description || '' });
+  meta.appendChild(titleEl);
+  meta.appendChild(descEl);
+
+  // Controls: complete, edit/save, delete
+  const controls = el('div', { class: 'controls' });
+
+  const completeBtn = el('button', { text: task.completed ? 'Mark as Incomplete' : 'Mark as Completed' });
+  completeBtn.setAttribute('type','button');
+
+  const editBtn = el('button', { text: 'Edit' });
+  editBtn.setAttribute('type','button');
+  editBtn.classList.add('secondary');
+
+  const deleteBtn = el('button', { text: 'Delete' });
+  deleteBtn.setAttribute('type','button');
+  deleteBtn.classList.add('btn-danger');
+
+  controls.appendChild(completeBtn);
+  controls.appendChild(editBtn);
+  controls.appendChild(deleteBtn);
+
+  wrapper.appendChild(meta);
+  wrapper.appendChild(controls);
+
+  if (task.completed) wrapper.classList.add('completed');
+
+  // Event: Toggle complete/incomplete
+  completeBtn.addEventListener('click', () => {
+    task.completed = !task.completed;
+    wrapper.classList.toggle('completed', task.completed);
+    completeBtn.textContent = task.completed ? 'Mark as Incomplete' : 'Mark as Completed';
+  });
+
+  // Event: Delete
+  deleteBtn.addEventListener('click', () => {
+    if (confirm('Delete this task?')) {
+      wrapper.remove();
+    }
+  });
+
+  // Event: Edit -> transforms title/desc into inputs and toggles to Save
+  editBtn.addEventListener('click', () => {
+    const isEditing = editBtn.textContent === 'Save';
+    if (isEditing) {
+      // Save action: validate title, write back
+      const newTitle = wrapper.querySelector('input[name="edit-title"]').value.trim();
+      const newDesc = wrapper.querySelector('textarea[name="edit-desc"]').value.trim();
+      if (!newTitle) { alert('Title cannot be empty.'); return; }
+      titleEl.textContent = newTitle;
+      descEl.textContent = newDesc;
+      // remove edit inputs
+      wrapper.querySelector('input[name="edit-title"]').remove();
+      wrapper.querySelector('textarea[name="edit-desc"]').remove();
+      // show text nodes again (we updated them already)
+      titleEl.style.display = '';
+      descEl.style.display = '';
+      editBtn.textContent = 'Edit';
+      // update task object (if you store tasks in an array)
+      task.title = newTitle;
+      task.description = newDesc;
+    } else {
+      // Enter edit mode: create inputs prefilled, hide static text
+      const titleInput = el('input', { attrs: { name: 'edit-title', type: 'text', value: task.title } });
+      titleInput.style.width = '100%';
+      const descInput = el('textarea', { attrs: { name: 'edit-desc' } });
+      descInput.value = task.description || '';
+      descInput.style.width = '100%';
+      descInput.style.marginTop = '6px';
+
+      // insert inputs before the static elements and hide static
+      meta.insertBefore(titleInput, titleEl);
+      meta.insertBefore(descInput, descEl);
+      titleEl.style.display = 'none';
+      descEl.style.display = 'none';
+
+      editBtn.textContent = 'Save';
+      titleInput.focus();
+    }
+  });
+
+  return wrapper;
+}
+
+/* Add task from form */
+addForm.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const title = titleInput.value.trim();
+  const description = descInput.value.trim();
+  if (!title) {
+    alert('Please enter a task title.');
+    titleInput.focus();
+    return;
+  }
+  const task = {
+    id: 't' + Date.now(),
+    title,
+    description,
+    completed: false
+  };
+  const node = createTaskNode(task);
+  taskList.prepend(node); // newest first
+  addForm.reset();
+  titleInput.focus();
+});
+
+/* Optional: seed with a sample task (comment out if you don't want it) */
+(function seed(){
+  const sample = { id:'seed1', title:'Example task', description:'You can edit, complete, or delete me.', completed:false };
+  taskList.appendChild(createTaskNode(sample));
+})();
+</script>
+</body>
+</html>
 
